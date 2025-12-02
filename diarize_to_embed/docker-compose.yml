@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  voice-diarization:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: voice-speaker-diarization:latest
+    container_name: voice-diarization
+    volumes:
+      # Mount audio files directory
+      - ./audio_input:/app/audio_input:ro
+      # Mount output directory (if needed)
+      - ./output:/app/output
+      # Mount .env file for Pinecone API key
+      - ../.env:/app/.env:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    # Example command override
+    # command: python flow1.py /app/audio_input/audio.wav
+    stdin_open: true
+    tty: true
+
+

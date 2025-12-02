@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment variables
+.env
+.env.local
+
+# Model files (will be downloaded in Docker)
+pretrained_models/
+
+# Snippets
+snippets/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+*_temp_converted.wav
+
+# Git
+.git/
+.gitignore
+
+# Documentation (optional - uncomment if you don't want README in image)
+# README.md
+
+

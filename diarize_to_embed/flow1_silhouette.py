@@ -16,6 +16,8 @@ from tqdm import tqdm
 import argparse
 import sys
 from dotenv import load_dotenv
+import uuid
+import json
 
 load_dotenv()
 
@@ -100,13 +102,14 @@ def main():
     ##############################################
     print("Loading audio...")
     
-    # Check if input is .mov and convert if necessary
-    if audio_path.lower().endswith('.mov'):
-        print(f"Detected .mov file. Converting to temporary WAV format for processing...")
+    # Check if input is video format (.mov, .mp4) and convert if necessary
+    if audio_path.lower().endswith(('.mov', '.mp4')):
+        video_format = '.mov' if audio_path.lower().endswith('.mov') else '.mp4'
+        print(f"Detected {video_format} file. Converting to temporary WAV format for processing...")
         temp_wav_path = audio_path.rsplit('.', 1)[0] + "_temp_converted.wav"
         
         try:
-            # Convert .mov to .wav (16kHz mono) using ffmpeg
+            # Convert video to .wav (16kHz mono) using ffmpeg
             cmd = [
                 "ffmpeg", "-y",
                 "-i", audio_path,
@@ -127,13 +130,13 @@ def main():
             print("Temporary WAV file removed.")
             
         except subprocess.CalledProcessError as e:
-            print(f"Error converting .mov file: {e}")
+            print(f"Error converting {video_format} file: {e}")
             sys.exit(1)
         except Exception as e:
             print(f"Unexpected error during conversion: {e}")
             sys.exit(1)
     else:
-        # Load directly if not .mov (librosa handles mp3, wav, flac, etc.)
+        # Load directly if not video format (librosa handles mp3, wav, flac, etc.)
         wav, sr = librosa.load(audio_path, sr=16000, mono=True)
 
     ##############################################
@@ -312,7 +315,7 @@ def main():
         print(f"Speaker {speaker_tag}: {len(emb_list)} segments -> {len(filtered_embeddings)} high-quality segments")
     
     ##############################################
-    # 8. Compute mean embeddings
+    # 8. Compute mean embeddings per speaker
     ##############################################
     print("Computing mean embeddings from high-quality segments...")
     speaker_mean_embeddings = {}
@@ -320,7 +323,7 @@ def main():
         speaker_mean_embeddings[speaker_tag] = np.mean(filtered_emb_list, axis=0)
 
     ##############################################
-    # 9. Initialize Pinecone and store embeddings
+    # 9. Initialize Pinecone
     ##############################################
     print("Connecting to Pinecone...")
     pc = Pinecone(api_key=PINECONE_API_KEY)
@@ -334,67 +337,53 @@ def main():
             metric="cosine",
             spec=ServerlessSpec(cloud="aws", region="us-east-1")
         )
+        print(f"Index '{INDEX_NAME}' created successfully.")
     else:
         print(f"Using existing index '{INDEX_NAME}'.")
     
     index = pc.Index(INDEX_NAME)
     
     ##############################################
-    # 10. Store embeddings in Pinecone
+    # 10. Store mean embeddings in Pinecone
     ##############################################
-    print("Storing embeddings in Pinecone...")
+    print("Storing mean embeddings in Pinecone...")
     vectors_to_upsert = []
-    
-    # Also generate full-length audio files for each speaker
-    import soundfile as sf
-    print("Generating full-length audio tracks for each speaker...")
-    output_dir = os.path.dirname(audio_path)
-    base_name = os.path.basename(audio_path).rsplit('.', 1)[0]
     
     for speaker_tag, mean_emb in speaker_mean_embeddings.items():
         speaker_tag_int = int(speaker_tag)
-        vector_id = f"speaker_{speaker_tag_int}_{os.path.basename(audio_path)}"
-        
         filtered_timestamps = speaker_filtered_timestamps.get(speaker_tag, [])
         
-        # --- Generate Audio Track ---
-        # Create a silent track of the same length as the original audio
-        speaker_audio = np.zeros_like(wav)
+        # Generate UUID v4 for vector ID
+        vector_id = str(uuid.uuid4())
         
+        # Prepare metadata with all timestamps for this speaker
         if filtered_timestamps:
-            for start_sec, end_sec in filtered_timestamps:
-                start_sample = int(start_sec * sr)
-                end_sample = int(end_sec * sr)
-                # Ensure we don't go out of bounds
-                end_sample = min(end_sample, len(wav))
-                start_sample = max(0, start_sample)
-                
-                if start_sample < end_sample:
-                    speaker_audio[start_sample:end_sample] = wav[start_sample:end_sample]
-            
-            # Save the track
-            out_filename = os.path.join(output_dir, f"{base_name}_speaker_{speaker_tag_int}.wav")
-            sf.write(out_filename, speaker_audio, sr)
-            print(f"Saved audio track: {out_filename}")
-
-        # --- Prepare Pinecone Metadata ---
-        if filtered_timestamps:
+            # Calculate overall time range
             start_times = [ts[0] for ts in filtered_timestamps]
             end_times = [ts[1] for ts in filtered_timestamps]
             earliest_start = float(min(start_times))
             latest_end = float(max(end_times))
-            timestamp_ranges = [f"{ts[0]:.2f}-{ts[1]:.2f}" for ts in filtered_timestamps]
+            
+            # Format all timestamps as list of dictionaries and convert to JSON string
+            # (Pinecone metadata doesn't support nested objects, so we use JSON string)
+            timestamps_list = [
+                {"startTime": float(ts[0]), "endTime": float(ts[1])}
+                for ts in filtered_timestamps
+            ]
+            timestamps_json = json.dumps(timestamps_list)
         else:
             earliest_start = 0.0
             latest_end = 0.0
-            timestamp_ranges = []
+            timestamps_json = "[]"
         
+        # Prepare metadata
         metadata = {
             "speakerTag": speaker_tag_int,
+            "audioFile": os.path.basename(audio_path),
             "startTime": earliest_start,
             "endTime": latest_end,
             "segmentCount": len(filtered_timestamps),
-            "segments": ",".join(timestamp_ranges[:10])
+            "timestamps": timestamps_json  # All timestamps as JSON string
         }
         
         vectors_to_upsert.append({
@@ -403,12 +392,16 @@ def main():
             "metadata": metadata
         })
         
-        print(f"Prepared embedding for speaker {speaker_tag_int} (ID: {vector_id})")
+        print(f"Prepared mean embedding for speaker {speaker_tag_int}: "
+              f"{earliest_start:.2f}s - {latest_end:.2f}s ({len(filtered_timestamps)} segments, ID: {vector_id})")
     
+    # Upsert in batches
     if vectors_to_upsert:
         try:
+            print(f"\nUpserting {len(vectors_to_upsert)} mean embeddings to Pinecone...")
             result = index.upsert(vectors=vectors_to_upsert)
-            print(f"✓ Successfully stored {len(vectors_to_upsert)} speaker embeddings in Pinecone.")
+            print(f"✓ Successfully stored {len(vectors_to_upsert)} mean embeddings in Pinecone.")
+            print(f"  Upsert result: {result}")
         except Exception as e:
             print(f"✗ ERROR storing embeddings in Pinecone: {e}")
             raise
@@ -416,7 +409,9 @@ def main():
         print("✗ ERROR: No embeddings to store!")
         sys.exit(1)
     
-    print(f"\n✓ Done! Stored {len(speaker_mean_embeddings)} speaker embeddings in Pinecone index '{INDEX_NAME}'.")
+    # Summary
+    print(f"\n✓ Done! Stored {len(speaker_mean_embeddings)} mean embeddings from {len(speaker_filtered_embeddings)} speakers "
+          f"in Pinecone index '{INDEX_NAME}'.")
 
 if __name__ == "__main__":
     main()
