@@ -8,6 +8,7 @@ import librosa
 from speechbrain.inference import SpeakerRecognition
 from pinecone import Pinecone
 import os
+import subprocess
 import argparse
 import sys
 from dotenv import load_dotenv
@@ -37,7 +38,43 @@ def main():
     # 1. Load audio
     ##############################################
     print("Loading audio...")
-    wav, sr = librosa.load(audio_path, sr=16000, mono=True)
+    
+    # Check if input is video format (.mov, .mp4) and convert if necessary
+    if audio_path.lower().endswith(('.mov', '.mp4')):
+        video_format = '.mov' if audio_path.lower().endswith('.mov') else '.mp4'
+        print(f"Detected {video_format} file. Converting to temporary WAV format for processing...")
+        temp_wav_path = audio_path.rsplit('.', 1)[0] + "_temp_converted.wav"
+        
+        try:
+            # Convert video to .wav (16kHz mono) using ffmpeg
+            cmd = [
+                "ffmpeg", "-y",
+                "-i", audio_path,
+                "-acodec", "pcm_s16le",
+                "-ar", "16000",
+                "-ac", "1",
+                "-loglevel", "error",
+                temp_wav_path
+            ]
+            subprocess.run(cmd, check=True)
+            print(f"Converted to {temp_wav_path}")
+            
+            # Use the converted file for loading
+            wav, sr = librosa.load(temp_wav_path, sr=16000, mono=True)
+            
+            # Clean up temp file
+            os.remove(temp_wav_path)
+            print("Temporary WAV file removed.")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"Error converting {video_format} file: {e}")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Unexpected error during conversion: {e}")
+            sys.exit(1)
+    else:
+        # Load directly if not video format (librosa handles mp3, wav, flac, etc.)
+        wav, sr = librosa.load(audio_path, sr=16000, mono=True)
     
     # Ensure minimum length (pad if too short)
     min_length = 8000  # 0.5 seconds at 16kHz
