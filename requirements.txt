@@ -1,6 +1,0 @@
-librosa
-numpy
-torch
-pyannote.audio
-pinecone
-python-dotenv
