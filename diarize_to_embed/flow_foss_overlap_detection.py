@@ -11,6 +11,12 @@ import functools
 # Monkey-patch torch.load to default weights_only=False for SpeechBrain compatibility
 torch.load = functools.partial(torch.load, weights_only=False)
 
+# Apply torchaudio compatibility patch before importing speechbrain
+try:
+    import torchaudio_patch
+except ImportError:
+    pass  # Patch file not found, will try to continue anyway
+
 import numpy as np
 import librosa
 from sklearn.cluster import SpectralClustering, KMeans
