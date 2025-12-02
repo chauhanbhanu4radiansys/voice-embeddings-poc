@@ -1,0 +1,23 @@
+# Core dependencies
+torch>=2.2.0
+torchaudio>=2.2.0
+librosa
+numpy<2.0.0  # Pin to 1.x for pre-built wheels compatibility
+soundfile
+scipy
+
+# Machine Learning
+scikit-learn
+speechbrain
+
+# Vector Database
+pinecone==8.0.0
+
+# Utilities
+tqdm
+python-dotenv
+huggingface_hub==0.25.0
+
+# AWS SDK
+boto3
+
