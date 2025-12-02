@@ -1,19 +1,19 @@
+# Core dependencies
 torch>=2.2.0
-torchaudio>=2.2.0  # Required for Demucs
+torchaudio>=2.2.0
 librosa
 numpy
 soundfile
+scipy
+
+# Machine Learning
 scikit-learn
 speechbrain
-tqdm
-huggingface_hub==0.25.0
-pinecone==8.0.0
-python-dotenv
-scipy
-# Source separation dependencies (for flow_segment_embeddings_separated.py)
-# Demucs (recommended - PyTorch-based, easier to install)
-demucs>=4.0.0
-# Alternative: Spleeter (requires TensorFlow, can conflict with conda)
-# spleeter>=2.3.0
-# tensorflow>=2.10.0
 
+# Vector Database
+pinecone==8.0.0
+
+# Utilities
+tqdm
+python-dotenv
+huggingface_hub==0.25.0
