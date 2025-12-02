@@ -1,0 +1,12 @@
+torch
+librosa
+numpy
+soundfile
+scikit-learn
+speechbrain
+tqdm
+huggingface_hub==0.25.0
+pinecone==8.0.0
+python-dotenv
+scipy
+

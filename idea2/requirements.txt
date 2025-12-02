@@ -1,0 +1,7 @@
+torch
+librosa
+numpy
+soundfile
+scikit-learn
+resemblyzer
+tqdm
