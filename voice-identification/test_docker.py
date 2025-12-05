@@ -157,13 +157,15 @@ except Exception as e:
 """
     
     # Run container
+    # Override Lambda entrypoint to run Python directly
     cmd = [
         "docker", "run", "--rm",
+        "--entrypoint", "python",
         "-e", "RUNTIME_ENVIRONMENT=local",
         "-e", f"PINECONE_API_KEY={get_pinecone_key()}",
         "-v", f"{DOWNLOADS_DIR}:{DATA_DIR}",
         f"{IMAGE_NAME}:{IMAGE_TAG}",
-        "python", "-c", script
+        "-c", script
     ]
     
     print(f"   Running container...")
@@ -227,14 +229,16 @@ except Exception as e:
 """
     
     # Run container
+    # Override Lambda entrypoint to run Python directly
     cmd = [
         "docker", "run", "--rm",
+        "--entrypoint", "python",
         "-e", "RUNTIME_ENVIRONMENT=local",
         "-e", f"PINECONE_API_KEY={get_pinecone_key()}",
         "-v", f"{DOWNLOADS_DIR}:{DATA_DIR}",
         "-v", f"{OUTPUT_DIR}:/tmp/output",
         f"{IMAGE_NAME}:{IMAGE_TAG}",
-        "python", "-c", script
+        "-c", script
     ]
     
     print(f"   Running container...")

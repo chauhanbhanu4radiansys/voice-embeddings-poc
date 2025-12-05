@@ -19,7 +19,7 @@ import tempfile
 from sklearn.cluster import SpectralClustering, KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.metrics.pairwise import cosine_similarity
-from speechbrain.inference import SpeakerRecognition
+from speechbrain.pretrained import EncoderClassifier as SpeakerRecognition
 from pinecone import Pinecone, ServerlessSpec
 from tqdm import tqdm
 from typing import Dict, Any, List, Tuple, Optional
